@@ -14,20 +14,16 @@
 
 import SwiftUI
 import Foundation
-import swift_gemini_api
+import Combine
+
 
 struct LiveView: View {
     // Retrieve the saved api key from UserDefaults
     @AppStorage("apiKey") private var apiKey:String?
     
     @State var setupComplete = false
-    @StateObject var recorder = AudioRecorder()
+    @StateObject private var recorder = IOSAudioRecorder()
     @State private var client: GeminiLiveClient?
-    @State var writer: StreamingWAVWriter?
-    @State var playback = true
-    @State var mute = false
-    @State var prompt:String = "Can you explain to me what is Brain Computer Interfaces?"
-    
     
     func onSetupComplete(flag:Bool) {
         print("onSetupComplete called with \(flag)")
@@ -36,78 +32,15 @@ struct LiveView: View {
         }
     }
     
-    func turn_on_the_lights(args: [String: Any]) -> [String: Any]{
-        return [
-            "Lights": "On"
-        ]
-    }
-    
-    func sayToGeminiLive(_ text:String) async throws {
-        print("sayToGeminiLive")
-        guard let apiKey, !apiKey.isEmpty else {
-            print("❌ Missing API key")
-            return
-        }
-        let speech = GeminiSpeech(apiKey: apiKey)
-        let pcmData = try await speech.synthesizeSpeech(text)
-        print("Generated PCM \(pcmData.count) bytes for \(text)")
-        client?.sendAudio(data:pcmData)
-        print("Sent audio to GeminiLive")
-    }
-    
     var body: some View {
-        VStack() {
-            if setupComplete {
-            Text("Prompt")
-                .font(.headline)
+        VStack(spacing: 16) {
+            Text("Gemini Live Voice")
+                .font(.title2)
 
-            TextEditor(text: $prompt)
-                .frame(height: 150)
-                .padding(5)
-                
-            HStack() {
-                    Button("Send Prompt") {
-                        Task {
-                            client?.sendTextPrompt(prompt)
-                        }
-                    }
-                
-                    Button("Send Prompt as Audio") {
-                        Task {
-                            try await sayToGeminiLive(prompt)
-                        }
-                    }
-                    
-                    Button("Ask to search") {
-                        Task {
-                            client?.sendTextPrompt("Can you search for: \(prompt)")
-                        }
-                    }
-                    
-                    Button("Use a tool (schedule a meeting)") {
-                        Task {
-//                            client?.sendTextPrompt("Schedule a meeting with Nataliya on October 1st, 2025 at noon EST about BCI")
-                            client?.sendTextPrompt(prompt)
-                        }
-                    }
-                    
-                    Button("Disconnect") {
-                        client?.disconnect()
-                        recorder.stopRecording()
-                    }
-                    
-                    
-                    Button(action: {
-                        if recorder.isRecording {
-                            recorder.stopRecording()
-                        } else {
-                            recorder.startRecording()
-                        }
-                    }) {
-                        Text(recorder.isRecording ? "Stop Recording" : "Start Recording")
-                    }
-            }
-            } else {
+            Text(setupComplete ? "Connected" : "Not connected")
+                .foregroundStyle(setupComplete ? .green : .secondary)
+
+            if !setupComplete {
                 Button("Start Gemini Live Session") {
                     Task {
                         guard let apiKey, !apiKey.isEmpty else {
@@ -115,7 +48,7 @@ struct LiveView: View {
                             return
                         }
 
-                        // Recreate client with explicit v1beta to avoid defaulting to v1alpha inside the package.
+                        // Create client with explicit v1beta.
                         client = GeminiLiveClient(
                             model: "gemini-2.5-flash-native-audio-preview-12-2025",
                             systemPrompt: "You are a helpful assistant.",
@@ -127,58 +60,163 @@ struct LiveView: View {
                             output_audio_transcription: false
                         )
 
-                        client?.setOutputTranscription { transcription in
-                            print("setOutputTranscription \(transcription)")
-                        }
-
-                        let turn_on_the_lights_id = "turn_on_the_lights"
-                        client?.addFunctionDeclarations(["name": turn_on_the_lights_id])
-
-                        client?.setToolCall { name, id, args in
-                            switch name {
-                            case turn_on_the_lights_id:
-                                print("Turning on the lights!")
-                                let response = turn_on_the_lights(args: args)
-                                client?.sendFunctionResponse(id, response: response)
-                            default:
-                                break
-                            }
-                            print("Tool call: \(name), \(id), \(args)")
-                        }
-
                         client?.connect(apiKey: apiKey)
                     }
                 }
+            } else {
+                HStack(spacing: 16) {
+                    Button(role: .destructive) {
+                        client?.disconnect()
+                        recorder.stopRecording()
+                        setupComplete = false
+                    } label: {
+                        Text("Disconnect")
+                    }
+
+                    Button {
+                        if recorder.isRecording {
+                            recorder.stopRecording()
+                        } else {
+                            recorder.startRecording()
+                        }
+                    } label: {
+                        Text(recorder.isRecording ? "Stop Talking" : "Talk")
+                    }
+                }
             }
+
+            Spacer()
         }
         .padding()
-        .onAppear() {
-            // Create the client lazily; connect will recreate with explicit v1beta.
-            client = GeminiLiveClient(
-                model: "gemini-2.5-flash-native-audio-preview-12-2025",
-                systemPrompt: "You are a helpful assistant.",
-                host: "generativelanguage.googleapis.com",
-                version: "v1beta",
-                onSetupComplete: self.onSetupComplete,
-                verbose: false,
-                input_audio_transcription: false,
-                output_audio_transcription: false
-            )
-            
-            // for debugging
-//            let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-//            let outputURL = dir.appendingPathComponent("streamed_output_\(timestamp()).wav")
-//            writer = try? StreamingWAVWriter(outputURL: outputURL)
-            
-            recorder.setOnChunk {chunk in
-                // for debugging
-//                try? writer?.appendBase64Chunk(chunk)
-                client?.sendAudio(base64:chunk)
+        .onAppear {
+            // Start streaming mic chunks to Gemini Live when recording.
+            recorder.setOnChunk { chunk in
+                client?.sendAudio(base64: chunk)
             }
         }
     }
 }
 
+#if os(iOS)
+import AVFoundation
+
+/// Minimal mic recorder that captures PCM and streams base64 chunks.
+@MainActor
+final class IOSAudioRecorder: ObservableObject {
+    @Published private(set) var isRecording: Bool = false
+
+    private let engine = AVAudioEngine()
+    private var onChunk: ((String) -> Void)?
+
+    // Configure the format you want to send.
+    // Gemini Live commonly accepts 16 kHz, mono, PCM16.
+    private let targetSampleRate: Double = 16_000
+
+    func setOnChunk(_ handler: @escaping (String) -> Void) {
+        onChunk = handler
+    }
+
+    func startRecording() {
+        guard !isRecording else { return }
+
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+            try session.setPreferredSampleRate(targetSampleRate)
+            try session.setActive(true)
+        } catch {
+            print("❌ AVAudioSession error: \(error)")
+            return
+        }
+
+        let input = engine.inputNode
+        let inputFormat = input.outputFormat(forBus: 0)
+
+        // Convert input audio to 16kHz mono PCM16.
+        guard let targetFormat = AVAudioFormat(commonFormat: .pcmFormatInt16,
+                                               sampleRate: targetSampleRate,
+                                               channels: 1,
+                                               interleaved: true) else {
+            print("❌ Failed to create target AVAudioFormat")
+            return
+        }
+
+        guard let converter = AVAudioConverter(from: inputFormat, to: targetFormat) else {
+            print("❌ Failed to create AVAudioConverter")
+            return
+        }
+
+        input.removeTap(onBus: 0)
+
+        // Use a small buffer for low latency.
+        let bufferSize: AVAudioFrameCount = 1024
+
+        input.installTap(onBus: 0, bufferSize: bufferSize, format: inputFormat) { [weak self] buffer, _ in
+            guard let self else { return }
+
+            // Prepare an output buffer.
+            let ratio = targetFormat.sampleRate / inputFormat.sampleRate
+            let outCapacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1
+            guard let outBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: outCapacity) else { return }
+
+            var error: NSError?
+            let inputBlock: AVAudioConverterInputBlock = { _, outStatus in
+                outStatus.pointee = .haveData
+                return buffer
+            }
+
+            converter.convert(to: outBuffer, error: &error, withInputFrom: inputBlock)
+
+            if let error {
+                print("❌ Audio convert error: \(error)")
+                return
+            }
+
+            guard let data = outBuffer.toPCM16InterleavedData() else { return }
+            let b64 = data.base64EncodedString()
+            self.onChunk?(b64)
+        }
+
+        do {
+            try engine.start()
+            isRecording = true
+            print("✅ Audio engine started")
+        } catch {
+            print("❌ AVAudioEngine start error: \(error)")
+        }
+    }
+
+    func stopRecording() {
+        guard isRecording else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        isRecording = false
+        do {
+            try AVAudioSession.sharedInstance().setActive(false)
+        } catch {
+            // Not fatal.
+        }
+        print("🛑 Audio engine stopped")
+    }
+}
+
+private extension AVAudioPCMBuffer {
+    /// Extracts PCM16 interleaved data from a `.pcmFormatInt16` interleaved buffer.
+    func toPCM16InterleavedData() -> Data? {
+        guard format.commonFormat == .pcmFormatInt16 else { return nil }
+        guard format.isInterleaved else { return nil }
+        guard let int16Ptr = int16ChannelData else { return nil }
+
+        let channels = Int(format.channelCount)
+        let frames = Int(frameLength)
+        let samples = frames * channels
+
+        return Data(bytes: int16Ptr.pointee, count: samples * MemoryLayout<Int16>.size)
+    }
+}
+#endif
+
 #Preview {
     LiveView()
 }
+

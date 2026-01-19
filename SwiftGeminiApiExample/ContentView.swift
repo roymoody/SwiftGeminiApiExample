@@ -14,29 +14,26 @@
 
 import SwiftUI
 import Foundation
-import swift_gemini_api
+
 
 struct ContentView: View {
-	@ObservedObject var recorder = AudioRecorder()
-	@State var writer: StreamingWAVWriter?
-	
-	// Retrieve the saved api key from UserDefaults
-	@AppStorage("apiKey") private var apiKey:String?
-	
-	var body: some View {
-		KeyView()
-		
-		VStack() {
-			LiveView()
-			
-			Rectangle()
-				.fill(Color.gray)
-				.frame(height: 1)
-			
-//			ModalitiesView()
-		}
-		.padding()
-	}
+    // Retrieve the saved api key from UserDefaults
+    @AppStorage("apiKey") private var apiKey:String?
+    
+    var body: some View {
+        KeyView()
+        
+        VStack() {
+            LiveView()
+            
+            Rectangle()
+                .fill(Color.gray)
+                .frame(height: 1)
+            
+//            ModalitiesView()
+        }
+        .padding()
+    }
 }
 
 #Preview {

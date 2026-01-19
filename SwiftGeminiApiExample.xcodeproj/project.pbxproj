@@ -6,13 +6,6 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		4A958A482F1E98710097A440 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 44C0F06A2ED44CD60090ED63 /* AudioToolbox.framework */; };
-		4A958A4B2F1E98720097A440 /* AVFAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 44C0F06C2ED44CDB0090ED63 /* AVFAudio.framework */; };
-		4A958A4D2F1E98740097A440 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 44C0F0682ED44CD00090ED63 /* AVFoundation.framework */; };
-		4A958A512F1E99B30097A440 /* swift-gemini-api in Frameworks */ = {isa = PBXBuildFile; productRef = 4A958A502F1E99B30097A440 /* swift-gemini-api */; };
-/* End PBXBuildFile section */
-
 /* Begin PBXFileReference section */
 		44C0F04D2ED44BD90090ED63 /* SwiftGeminiApiExample.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwiftGeminiApiExample.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		44C0F0682ED44CD00090ED63 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.1.sdk/System/Library/Frameworks/AVFoundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -20,9 +13,22 @@
 		44C0F06C2ED44CDB0090ED63 /* AVFAudio.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFAudio.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.1.sdk/System/Library/Frameworks/AVFAudio.framework; sourceTree = DEVELOPER_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		4A958A612F1EA1050097A440 /* Exceptions for "SwiftGeminiApiExample" folder in "SwiftGeminiApiExample" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 44C0F04C2ED44BD90090ED63 /* SwiftGeminiApiExample */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		44C0F04F2ED44BD90090ED63 /* SwiftGeminiApiExample */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				4A958A612F1EA1050097A440 /* Exceptions for "SwiftGeminiApiExample" folder in "SwiftGeminiApiExample" target */,
+			);
 			path = SwiftGeminiApiExample;
 			sourceTree = "<group>";
 		};
@@ -33,10 +39,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				4A958A482F1E98710097A440 /* AudioToolbox.framework in Frameworks */,
-				4A958A4D2F1E98740097A440 /* AVFoundation.framework in Frameworks */,
-				4A958A512F1E99B30097A440 /* swift-gemini-api in Frameworks */,
-				4A958A4B2F1E98720097A440 /* AVFAudio.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -90,7 +92,6 @@
 			);
 			name = SwiftGeminiApiExample;
 			packageProductDependencies = (
-				4A958A502F1E99B30097A440 /* swift-gemini-api */,
 			);
 			productName = SwiftGeminiApiExample;
 			productReference = 44C0F04D2ED44BD90090ED63 /* SwiftGeminiApiExample.app */;
@@ -121,7 +122,6 @@
 			mainGroup = 44C0F0442ED44BD90090ED63;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				4A958A4F2F1E99B30097A440 /* XCRemoteSwiftPackageReference "swift-gemini-api" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 44C0F04E2ED44BD90090ED63 /* Products */;
@@ -301,7 +301,7 @@
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 15.6;
@@ -355,7 +355,7 @@
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 15.6;
@@ -398,25 +398,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		4A958A4F2F1E99B30097A440 /* XCRemoteSwiftPackageReference "swift-gemini-api" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/paradigms-of-intelligence/swift-gemini-api";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.0.0;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		4A958A502F1E99B30097A440 /* swift-gemini-api */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 4A958A4F2F1E99B30097A440 /* XCRemoteSwiftPackageReference "swift-gemini-api" */;
-			productName = "swift-gemini-api";
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 44C0F0452ED44BD90090ED63 /* Project object */;
 }
