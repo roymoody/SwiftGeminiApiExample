@@ -1,0 +1,15 @@
+{
+  "originHash" : "b8650927a6a3c444324eba029e4aaeced5b8f89a2d86188930a54fa99f5a8e4d",
+  "pins" : [
+    {
+      "identity" : "swift-gemini-api",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/paradigms-of-intelligence/swift-gemini-api",
+      "state" : {
+        "revision" : "bdc5cf7575cdf3bcad367c53eced0916588e6587",
+        "version" : "1.0.0"
+      }
+    }
+  ],
+  "version" : 3
+}
