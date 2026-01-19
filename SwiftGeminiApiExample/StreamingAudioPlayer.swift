@@ -15,16 +15,17 @@
 import Foundation
 import AVFoundation
 
-#if os(iOS)
-import AVFAudio
-#endif
-
 class StreamingAudioPlayer {
     private let audioEngine = AVAudioEngine()
     private let playerNode = AVAudioPlayerNode()
     private let playbackQueue = DispatchQueue(label: "streaming.audio.playback.queue")
     
     private var isPlaying = false
+
+    // Boost Gemini Live output slightly (in float domain) to match typical iOS TTS loudness.
+    // 1.0 = no gain. Try 1.6–2.0. We clamp to [-1, 1] to avoid distortion.
+    private let outputGain: Float = 1.8
+
     private let sampleRate: Double = 24000
     private let channels: AVAudioChannelCount = 1
     
@@ -42,13 +43,10 @@ class StreamingAudioPlayer {
 
         audioEngine.attach(playerNode)
         audioEngine.connect(playerNode, to: audioEngine.mainMixerNode, format: format)
+        playerNode.volume = 1.0
+        audioEngine.mainMixerNode.outputVolume = 1.0
 
         do {
-			#if os(iOS)
-				try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: .mixWithOthers)
-				try AVAudioSession.sharedInstance().setActive(true)
-			#endif
-
             try audioEngine.start()
             print("✅ Audio engine started")
         } catch {
@@ -57,7 +55,7 @@ class StreamingAudioPlayer {
     }
 
     func enqueue(_ data: Data) {
-		playbackQueue.sync { [weak self] in
+        playbackQueue.async { [weak self] in
             self?.scheduleBuffer(data)
         }
     }
@@ -79,7 +77,9 @@ class StreamingAudioPlayer {
             let floatChannelData = buffer.floatChannelData![0]
 
             for i in 0..<Int(frameCount) {
-                floatChannelData[i] = Float(int16Pointer[i]) / Float(Int16.max)
+                // Convert to [-1, 1] float, apply gain, then clamp to avoid clipping.
+                let s = (Float(int16Pointer[i]) / Float(Int16.max)) * self.outputGain
+                floatChannelData[i] = max(-1.0, min(1.0, s))
             }
         }
 
@@ -93,7 +93,7 @@ class StreamingAudioPlayer {
     }
 
     func stop() {
-		playbackQueue.async { [weak self] in
+        playbackQueue.async { [weak self] in
             self?.playerNode.stop()
             self?.isPlaying = false
             print("⏹️ Playback stopped")

@@ -28,6 +28,16 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
     private var urlSession: URLSession?
     
     private let audioPlayer = StreamingAudioPlayer()
+
+    // --- Playback smoothing (jitter buffer) ---
+    // We prebuffer a small amount of audio before starting playback to avoid underruns.
+    private var prebufferChunks: [Data] = []
+    private var prebufferedBytes: Int = 0
+    private var didStartPlayback: Bool = false
+    // Target ~250ms of 24kHz mono PCM16 => 24000 * 2 bytes * 0.25 = 12000 bytes
+    private var prebufferTargetBytes: Int {
+        Int(Double(sampleRate) * Double(numChannels) * Double(bitsPerSample / 8) * 0.25)
+    }
     
     public var onOutputTranscription: ((String) -> Void)?
     public var onInputTranscription: ((String) -> Void)?
@@ -107,6 +117,9 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
 
     public func connect(apiKey: String?) {
         disconnected = false
+        prebufferChunks.removeAll()
+        prebufferedBytes = 0
+        didStartPlayback = false
         
         // if apiKey is not nil and is a string and longer than 0 length then assign api key
         if apiKey != nil && (apiKey!.isEmpty == false) {
@@ -133,6 +146,9 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
 
     public func disconnect() {
         disconnected = true
+        prebufferChunks.removeAll()
+        prebufferedBytes = 0
+        didStartPlayback = false
         Task {
             await self.setup.no()
             onSetupComplete?(false)
@@ -163,6 +179,9 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
         disconnected = true
         print("web socket closed! close code \(closeCode)")
         self.socket = nil
+        prebufferChunks.removeAll()
+        prebufferedBytes = 0
+        didStartPlayback = false
         Task {
             await self.setup.no()
             onSetupComplete?(false)
@@ -219,13 +238,18 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
     }
     
     private func onData(_ data: Data) {
-        print("📦 Received binary data (\(data.count) bytes)")
-        Task { @Sendable in
+        if verbose {
+            print("📦 Received binary data (\(data.count) bytes)")
+        }
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
             do {
                 if let jsonObject = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                    dumpData(data)
+                    if self.verbose {
+                        self.dumpData(data)
+                    }
 
-                    if !(await setup.didComplete()) {
+                    if !(await self.setup.didComplete()) {
                         self.checkSetupComplete(jsonObject)
                     }
 
@@ -260,10 +284,7 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
                                 if let inlineData = part["inlineData"] as? [String: Any],
                                    let base64 = inlineData["data"] as? String,
                                    let data = Data(base64Encoded: base64) {
-                                    // playback
-                                    if playAudio {
-                                        self.audioPlayer.enqueue(data)
-                                    }
+                                    self.enqueueAudioForPlayback(data)
                                 }
                             }
                         }
@@ -274,6 +295,30 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
             }
         }
     }
+
+    private func enqueueAudioForPlayback(_ chunk: Data) {
+        guard playAudio else { return }
+
+        // If we haven't started playback yet, prebuffer a bit to avoid underruns.
+        if !didStartPlayback {
+            prebufferChunks.append(chunk)
+            prebufferedBytes += chunk.count
+
+            if prebufferedBytes >= prebufferTargetBytes {
+                didStartPlayback = true
+                // Flush buffered chunks to the player.
+                for c in prebufferChunks {
+                    audioPlayer.enqueue(c)
+                }
+                prebufferChunks.removeAll()
+                prebufferedBytes = 0
+            }
+            return
+        }
+
+        // Normal streaming after prebuffer.
+        audioPlayer.enqueue(chunk)
+    }
     
 
     private func listen() {
@@ -281,13 +326,15 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
             DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
                 self.listen()
             }
-        }else {
+        } else {
             socket?.receive { [weak self] result in
                 switch result {
                 case .success(let message):
                     switch message {
                     case .string(let text):
-                        print("📩 Received: \(text)")
+                        if self?.verbose == true {
+                            print("📩 Received: \(text)")
+                        }
                     case .data(let data):
                         self?.onData(data)
                     @unknown default:
@@ -417,6 +464,15 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
         }
         
         send(json: ["clientContent":clientContent])
+    }
+
+    /// Explicitly signals that the user's turn is complete (useful for audio streaming).
+    /// Call this after you stop sending mic audio so the model can respond without waiting.
+    public func sendTurnComplete() {
+        let clientContent: [String: Any] = [
+            "turnComplete": true
+        ]
+        send(json: ["clientContent": clientContent])
     }
     
     public func sendFunctionResponse(_ id: String, response: [String: Any]) {

@@ -29,6 +29,10 @@ struct LiveView: View {
         print("onSetupComplete called with \(flag)")
         DispatchQueue.main.async {
             setupComplete = flag
+            if !flag {
+                // If the socket drops, stop producing audio chunks immediately.
+                recorder.stopRecording()
+            }
         }
     }
     
@@ -64,13 +68,22 @@ struct LiveView: View {
                     }
                 }
             } else {
-                HStack(spacing: 16) {
-                    Button(role: .destructive) {
-                        client?.disconnect()
-                        recorder.stopRecording()
-                        setupComplete = false
-                    } label: {
-                        Text("Disconnect")
+                VStack(spacing: 20) {
+                    HStack(spacing: 16) {
+                        Button(role: .destructive) {
+                            client?.disconnect()
+                            recorder.stopRecording()
+                            setupComplete = false
+                        } label: {
+                            Text("Disconnect")
+                        }
+
+                        Spacer()
+
+                        Button("End Turn") {
+                            client?.sendTurnComplete()
+                        }
+                        .disabled(recorder.isRecording) // avoid ending turn mid-speech
                     }
 
                     Button {
@@ -80,8 +93,23 @@ struct LiveView: View {
                             recorder.startRecording()
                         }
                     } label: {
-                        Text(recorder.isRecording ? "Stop Talking" : "Talk")
+                        ZStack {
+                            Circle()
+                                .fill(recorder.isRecording ? Color.red : Color.green)
+                                .frame(width: 140, height: 140)
+                                .shadow(radius: 8)
+
+                            Image(systemName: "mic.fill")
+                                .font(.system(size: 54, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(recorder.isRecording ? "Stop recording" : "Start recording")
+
+                    Text(recorder.isRecording ? "Recording…" : "Hold to talk (tap to start/stop)")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -91,6 +119,7 @@ struct LiveView: View {
         .onAppear {
             // Start streaming mic chunks to Gemini Live when recording.
             recorder.setOnChunk { chunk in
+                guard setupComplete else { return }
                 client?.sendAudio(base64: chunk)
             }
         }
@@ -121,9 +150,14 @@ final class IOSAudioRecorder: ObservableObject {
 
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+            // `.voiceChat` can sound quieter because it optimizes for duplex calls.
+            // `.videoChat` often sounds a bit louder/natural for assistant playback while still being duplex-friendly.
+            try session.setCategory(.playAndRecord, mode: .videoChat, options: [.defaultToSpeaker, .allowBluetooth])
             try session.setPreferredSampleRate(targetSampleRate)
             try session.setActive(true)
+
+            // Force loudspeaker output (prevents accidentally routing to the quiet receiver/earpiece).
+            try session.overrideOutputAudioPort(.speaker)
         } catch {
             print("❌ AVAudioSession error: \(error)")
             return
@@ -191,11 +225,7 @@ final class IOSAudioRecorder: ObservableObject {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         isRecording = false
-        do {
-            try AVAudioSession.sharedInstance().setActive(false)
-        } catch {
-            // Not fatal.
-        }
+        // Keep AVAudioSession active so playback from the assistant isn't interrupted.
         print("🛑 Audio engine stopped")
     }
 }
@@ -219,4 +249,3 @@ private extension AVAudioPCMBuffer {
 #Preview {
     LiveView()
 }
-
