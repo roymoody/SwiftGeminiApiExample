@@ -28,8 +28,14 @@ struct LiveView: View {
     // TEMP: Voice cycling helper (safe to remove)
 //    private let voiceCycler = VoiceCycler()
 
+    fileprivate func ts() -> String {
+        let df = DateFormatter()
+        df.dateFormat = "HH:mm:ss.SSS"
+        return df.string(from: Date())
+    }
+
     func onSetupComplete(flag:Bool) {
-        print("onSetupComplete called with \(flag)")
+        print("[\(ts())] 🔌 onSetupComplete: \(flag)")
         DispatchQueue.main.async {
             setupComplete = flag
             if !flag {
@@ -59,6 +65,7 @@ struct LiveView: View {
         )
 
         client?.connect(apiKey: apiKey)
+        print("[\(ts())] 🔗 connectIfPossible: client?.connect called")
     }
     
     
@@ -79,6 +86,7 @@ struct LiveView: View {
                     HStack(spacing: 16) {
                         Button(role: .destructive) {
                             client?.disconnect()
+                            print("[\(ts())] ❌ Disconnect button tapped")
                             recorder.stopRecording()
                             setupComplete = false
                         } label: {
@@ -95,10 +103,11 @@ struct LiveView: View {
                     Button {
                         if recorder.isRecording {
                             recorder.stopRecording()
-                            print("➡️ Request sent to Gemini (audio turn complete)")
+                            client?.sendTextPrompt("", endOfTurn: true)
+                            print("[\(ts())] ➡️ Request sent to Gemini (audio turn complete)")
                         } else {
                             recorder.startRecording()
-                            print("🎙️ Recording started")
+                            print("[\(ts())] 🎙️ Recording started")
                         }
                     } label: {
                         ZStack {
@@ -130,11 +139,13 @@ struct LiveView: View {
                 guard setupComplete else { return }
                 client?.sendAudio(base64: chunk)
             }
+            print("[\(ts())] 🎤 recorder.setOnChunk handler set")
             // Auto-connect on launch.
             connectIfPossible()
         }
         .onChange(of: apiKey) { _, _ in
             connectIfPossible()
+            print("[\(ts())] 🔑 apiKey changed; connectIfPossible() called")
         }
     }
 }
@@ -227,7 +238,7 @@ final class IOSAudioRecorder: ObservableObject {
         do {
             try engine.start()
             isRecording = true
-            print("✅ Audio engine started")
+            print("[\(LiveView().ts())] ✅ Audio engine started")
         } catch {
             print("❌ AVAudioEngine start error: \(error)")
         }
@@ -239,7 +250,7 @@ final class IOSAudioRecorder: ObservableObject {
         engine.stop()
         isRecording = false
         // Keep AVAudioSession active so playback from the assistant isn't interrupted.
-        print("🛑 Audio engine stopped")
+        print("[\(LiveView().ts())] 🛑 Audio engine stopped")
     }
 }
 
