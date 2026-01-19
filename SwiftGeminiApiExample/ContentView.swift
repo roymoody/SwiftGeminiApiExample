@@ -26,10 +26,6 @@ struct ContentView: View {
         VStack() {
             LiveView()
             
-            Rectangle()
-                .fill(Color.gray)
-                .frame(height: 1)
-            
 //            ModalitiesView()
         }
         .padding()

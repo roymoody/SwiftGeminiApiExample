@@ -39,6 +39,28 @@ struct LiveView: View {
         }
     }
     
+    private func connectIfPossible() {
+        guard !setupComplete else { return }
+        guard let apiKey, !apiKey.isEmpty else {
+            print("❌ Missing API key")
+            return
+        }
+
+        // Create a fresh client and connect.
+        client = GeminiLiveClient(
+            model: "gemini-2.5-flash-native-audio-preview-12-2025",
+            systemPrompt: "You are a helpful assistant.",
+            host: "generativelanguage.googleapis.com",
+            version: "v1beta",
+            onSetupComplete: self.onSetupComplete,
+            verbose: false,
+            input_audio_transcription: false,
+            output_audio_transcription: false
+        )
+
+        client?.connect(apiKey: apiKey)
+    }
+    
     
     var body: some View {
         VStack(spacing: 16) {
@@ -49,28 +71,9 @@ struct LiveView: View {
                 .foregroundStyle(setupComplete ? .green : .secondary)
 
             if !setupComplete {
-                Button("Start Gemini Live Session") {
-                    Task {
-                        guard let apiKey, !apiKey.isEmpty else {
-                            print("❌ Missing API key")
-                            return
-                        }
-
-                        // Create client with explicit v1beta.
-                        client = GeminiLiveClient(
-                            model: "gemini-2.5-flash-native-audio-preview-12-2025",
-                            systemPrompt: "You are a helpful assistant.",
-                            host: "generativelanguage.googleapis.com",
-                            version: "v1beta",
-                            onSetupComplete: self.onSetupComplete,
-                            verbose: false,
-                            input_audio_transcription: false,
-                            output_audio_transcription: false
-                        )
-
-                        client?.connect(apiKey: apiKey)
-                    }
-                }
+                Text(apiKey == nil || apiKey?.isEmpty == true ? "Add API key in KeyView" : "Connecting…")
+                    .foregroundStyle(.secondary)
+                    .font(.callout)
             } else {
                 VStack(spacing: 20) {
                     HStack(spacing: 16) {
@@ -81,53 +84,21 @@ struct LiveView: View {
                         } label: {
                             Text("Disconnect")
                         }
-
-                        Spacer()
-
-                        Button("End Turn") {
-                            client?.sendTurnComplete()
-                        }
-                        .disabled(recorder.isRecording) // avoid ending turn mid-speech
+                        .disabled(recorder.isRecording)
                     }
-
 
                     // ==============================
                     // TEMP VOICE CYCLER (comment out)
                     // ==============================
-                    
-//                    Button("Run Voice Cycler") {
-//                        guard let apiKey else { return }
-//
-//                        Task {
-//                            await voiceCycler.cycleAllVoices(
-//                                apiKey: apiKey,
-//                                defaultVoice: .KORE,
-//                                makeClient: { voice in
-//                                    GeminiLiveClient(
-//                                        model: "gemini-2.5-flash-native-audio-preview-12-2025",
-//                                        systemPrompt: "You are a helpful assistant.",
-//                                        host: "generativelanguage.googleapis.com",
-//                                        version: "v1beta",
-//                                        voice: voice,
-//                                        onSetupComplete: self.onSetupComplete,
-//                                        verbose: false,
-//                                        input_audio_transcription: false,
-//                                        output_audio_transcription: false
-//                                    )
-//                                },
-//                                onStatus: { status in
-//                                    print("[VoiceCycler] \(status)")
-//                                }
-//                            )
-//                        }
-//                    }
-                    
+                    // (left here intentionally — uncomment when you wire VoiceCycler back in)
 
                     Button {
                         if recorder.isRecording {
                             recorder.stopRecording()
+                            print("➡️ Request sent to Gemini (audio turn complete)")
                         } else {
                             recorder.startRecording()
+                            print("🎙️ Recording started")
                         }
                     } label: {
                         ZStack {
@@ -159,6 +130,11 @@ struct LiveView: View {
                 guard setupComplete else { return }
                 client?.sendAudio(base64: chunk)
             }
+            // Auto-connect on launch.
+            connectIfPossible()
+        }
+        .onChange(of: apiKey) { _, _ in
+            connectIfPossible()
         }
     }
 }
