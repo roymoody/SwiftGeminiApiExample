@@ -17,7 +17,8 @@ import SwiftUI
 struct KeyView: View {
     @State private var showingAPIKeyPrompt = false
 
-    // Retrieve the saved api key from UserDefaults
+    // Retrieve the saved api key from UserDefaults using @AppStorage for persistence.
+    // Note: This is a simple way to persist keys but consider secure storage for production.
     @AppStorage("apiKey") private var apiKey:String?
     
     var body: some View {
@@ -78,6 +79,7 @@ struct KeyViewSheet: View {
             .disabled(secret.isEmpty)
             .background(secret.isEmpty ? Color.gray : Color.blue)
             .cornerRadius(8)
+            // TODO: Add API key format validation here for better UX
         }
         .padding()
     }

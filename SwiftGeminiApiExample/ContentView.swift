@@ -24,11 +24,17 @@ struct ContentView: View {
         KeyView()
         
         VStack() {
-            LiveView()
+            liveView
             
 //            ModalitiesView()
         }
         .padding()
+        
+        // As the UI grows, consider splitting large views into smaller subviews for clarity.
+    }
+    
+    private var liveView: some View {
+        LiveView()
     }
 }
 

@@ -69,6 +69,10 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
     
     private var disconnected = false
 
+    // Added property for exponential backoff retry delay (starting at 1 second)
+    private var reconnectDelaySeconds: Double = 1.0
+    private let maxReconnectDelaySeconds: Double = 32.0
+
     public init(
         model: String = "gemini-live-2.5-flash-preview",
         systemPrompt: String = "You are a helpful assistant.",
@@ -78,7 +82,7 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
         voice: Voice = .AUTONOE,
         enableGoogleSearch: Bool = true,
         onSetupComplete: ((Bool) -> Void)? = nil,
-        verbose: Bool = false,
+        verbose: Bool = false, // Set true during development for detailed logs, false for release
         input_audio_transcription:Bool = true,
         output_audio_transcription:Bool = true,
         automaticActivityDetection: Bool = false,
@@ -101,6 +105,10 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
         super.init()
         
         self.urlSession = URLSession(configuration: .default, delegate: self, delegateQueue: OperationQueue())
+
+        if verbose {
+            print("[GeminiLiveClient] Initialized with verbose logging enabled.")
+        }
     }
     
     public func setOutputTranscription(onOutputTranscription: ((String) -> Void)?) {
@@ -120,6 +128,7 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
         prebufferChunks.removeAll()
         prebufferedBytes = 0
         didStartPlayback = false
+        reconnectDelaySeconds = 1.0
         
         // if apiKey is not nil and is a string and longer than 0 length then assign api key
         if apiKey != nil && (apiKey!.isEmpty == false) {
@@ -149,6 +158,7 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
         prebufferChunks.removeAll()
         prebufferedBytes = 0
         didStartPlayback = false
+        reconnectDelaySeconds = 1.0
         Task {
             await self.setup.no()
             onSetupComplete?(false)
@@ -158,12 +168,21 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
         socket?.cancel(with: .goingAway, reason: nil)
     }
     
+    /// Cancels the current reply by disconnecting and reconnecting the WebSocket connection.
+    /// This allows a new turn to begin cleanly.
+    public func cancelCurrentReply(apiKey: String) {
+        self.disconnect()
+        // Reconnect to allow a new turn
+        self.connect(apiKey: apiKey)
+    }
+    
     public func urlSession(
         _ session: URLSession,
         webSocketTask: URLSessionWebSocketTask,
         didOpenWithProtocol protocol: String?
     ) {
         print("web socket opened!")
+        reconnectDelaySeconds = 1.0 // Reset reconnect delay on successful connection
         
         DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
             self.sendSetup()
@@ -190,7 +209,12 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
     
     public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let error = error {
+            let nsError = error as NSError
             print("❌ WebSocket task failed with error: \(error.localizedDescription)")
+            print("   Domain: \(nsError.domain)")
+            print("   Code: \(nsError.code)")
+            print("   UserInfo: \(nsError.userInfo)")
+            // TODO: Implement exponential backoff and automatic reconnect logic here if needed.
         } else {
 //            print("✅ WebSocket task completed successfully.")
         }
@@ -247,6 +271,7 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
                 if let jsonObject = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
                     if self.verbose {
                         self.dumpData(data)
+                        print("[GeminiLiveClient] Parsed server message: \(jsonObject)")
                     }
 
                     if !(await self.setup.didComplete()) {
@@ -323,36 +348,56 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
 
     private func listen() {
         if socket?.state != .running {
+            // Connection not ready, try again after delay
             DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
                 self.listen()
             }
         } else {
             socket?.receive { [weak self] result in
+                guard let self = self else { return }
                 switch result {
                 case .success(let message):
                     switch message {
                     case .string(let text):
-                        if self?.verbose == true {
+                        if self.verbose {
                             print("📩 Received: \(text)")
                         }
                     case .data(let data):
-                        self?.onData(data)
+                        self.onData(data)
                     @unknown default:
                         print("⚠️ Unknown message format")
                     }
                 case .failure(let error):
-                    if self?.disconnected == false {
-                        print("❌ Error receiving message: \(error)")
+                    if self.disconnected == false {
+                        let nsError = error as NSError
+                        print("❌ Error receiving message: \(error.localizedDescription)")
+                        print("   Domain: \(nsError.domain)")
+                        print("   Code: \(nsError.code)")
+                        print("   UserInfo: \(nsError.userInfo)")
+
+                        // TODO: Implement exponential backoff and automatic reconnect here.
+                        // Example snippet for reconnect with backoff:
+                        /*
+                        DispatchQueue.global().asyncAfter(deadline: .now() + self.reconnectDelaySeconds) {
+                            guard !self.disconnected else { return }
+                            if self.verbose {
+                                print("[GeminiLiveClient] Attempting to reconnect after error...")
+                            }
+                            self.connect(apiKey: self.apiKey)
+                        }
+                        self.reconnectDelaySeconds = min(self.reconnectDelaySeconds * 2, self.maxReconnectDelaySeconds)
+                        */
                     }
                 }
                 
                 // Continue listening
-                self?.listen()
+                self.listen()
             }
         }
     }
 
     private func send(json: [String: Any]) {
+        if self.verbose { print("[GeminiLiveClient] Sending JSON: \(json)") }
         guard let data = try? JSONSerialization.data(withJSONObject: json) else {
             print("Failed to encode JSON")
             return
@@ -553,6 +598,10 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
             }
         }
     }
+    
+    public func stopPlayback() {
+        audioPlayer.stop()
+    }
 }
 
 public actor Setup {
@@ -570,3 +619,4 @@ public actor Setup {
         return self.setupComplete
     }
 }
+

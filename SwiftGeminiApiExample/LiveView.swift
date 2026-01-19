@@ -25,13 +25,18 @@ struct LiveView: View {
     @StateObject private var recorder = IOSAudioRecorder()
     @State private var client: GeminiLiveClient?
 
+    @State private var lastChunkCount: Int = 0
+    @State private var showShortRecordingAlert = false
+    
+    // New state for tracking if a reply from Gemini is in progress
+    @State private var replyInProgress = false
+
     // TEMP: Voice cycling helper (safe to remove)
 //    private let voiceCycler = VoiceCycler()
 
     fileprivate func ts() -> String {
-        let df = DateFormatter()
-        df.dateFormat = "HH:mm:ss.SSS"
-        return df.string(from: Date())
+        struct Static { static let df: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"; return f }() }
+        return Static.df.string(from: Date())
     }
 
     func onSetupComplete(flag:Bool) {
@@ -53,6 +58,7 @@ struct LiveView: View {
         }
 
         // Create a fresh client and connect.
+        // Add playback start/finish callbacks to update replyInProgress.
         client = GeminiLiveClient(
             model: "gemini-2.5-flash-native-audio-preview-12-2025",
             systemPrompt: "You are a helpful assistant.",
@@ -63,7 +69,21 @@ struct LiveView: View {
             input_audio_transcription: false,
             output_audio_transcription: false
         )
-
+        
+        // Setup callbacks for playback start and end to track replyInProgress
+        client?.onPlaybackStarted = {
+            print("[\(ts())] ▶️ Playback started")
+            DispatchQueue.main.async {
+                replyInProgress = true
+            }
+        }
+        client?.onPlaybackFinished = {
+            print("[\(ts())] ⏹️ Playback finished")
+            DispatchQueue.main.async {
+                replyInProgress = false
+            }
+        }
+        
         client?.connect(apiKey: apiKey)
         print("[\(ts())] 🔗 connectIfPossible: client?.connect called")
     }
@@ -104,9 +124,23 @@ struct LiveView: View {
                         if recorder.isRecording {
                             recorder.stopRecording()
                             client?.sendTextPrompt("", endOfTurn: true)
+                            lastChunkCount = chunkCount
+                            if lastChunkCount < 2 {
+                                print("[\(ts())] ⚠️ Warning: Very few audio chunks sent; recording may be too short.")
+                                showShortRecordingAlert = true
+                            }
                             print("[\(ts())] ➡️ Request sent to Gemini (audio turn complete)")
                         } else {
+                            // If a reply is in progress, cancel it before starting a new recording
+                            if replyInProgress {
+                                print("[\(ts())] 🛑 Cancelling current reply before starting new recording")
+                                client?.cancelCurrentReply()
+                            }
+                            client?.stopPlayback()
+                            // Reset replyInProgress since user overrides playback by recording
+                            replyInProgress = false
                             recorder.startRecording()
+                            chunkCount = 0
                             print("[\(ts())] 🎙️ Recording started")
                         }
                     } label: {
@@ -133,10 +167,17 @@ struct LiveView: View {
             Spacer()
         }
         .padding()
+        .alert("Recording too short", isPresented: $showShortRecordingAlert) {
+            Button("OK") { showShortRecordingAlert = false }
+        } message: {
+            Text("The recording was very short and may not have captured enough audio. Please try again.")
+        }
         .onAppear {
             // Start streaming mic chunks to Gemini Live when recording.
+            chunkCount = 0
             recorder.setOnChunk { chunk in
                 guard setupComplete else { return }
+                chunkCount += 1
                 client?.sendAudio(base64: chunk)
             }
             print("[\(ts())] 🎤 recorder.setOnChunk handler set")
@@ -148,7 +189,10 @@ struct LiveView: View {
             print("[\(ts())] 🔑 apiKey changed; connectIfPossible() called")
         }
     }
+
+    @State private var chunkCount = 0
 }
+
 
 #if os(iOS)
 import AVFoundation
@@ -270,6 +314,52 @@ private extension AVAudioPCMBuffer {
 }
 #endif
 
+// MARK: - GeminiLiveClient extension & stub for cancelCurrentReply
+
+// Assuming GeminiLiveClient class exists somewhere else in your project, add the following extension here:
+
+extension GeminiLiveClient {
+    // Callbacks to notify playback start and finish
+    // Clients like LiveView can assign handlers here to update UI state.
+    var onPlaybackStarted: (() -> Void)? {
+        get { return objc_getAssociatedObject(self, &AssociatedKeys.playbackStarted) as? () -> Void }
+        set { objc_setAssociatedObject(self, &AssociatedKeys.playbackStarted, newValue, .OBJC_ASSOCIATION_COPY_NONATOMIC) }
+    }
+    var onPlaybackFinished: (() -> Void)? {
+        get { return objc_getAssociatedObject(self, &AssociatedKeys.playbackFinished) as? () -> Void }
+        set { objc_setAssociatedObject(self, &AssociatedKeys.playbackFinished, newValue, .OBJC_ASSOCIATION_COPY_NONATOMIC) }
+    }
+
+    /// Cancels the current reply by disconnecting and reconnecting the client.
+    /// This effectively aborts any in-progress playback or response from Gemini.
+    func cancelCurrentReply() {
+        DispatchQueue.global().async { [weak self] in
+            guard let self = self else { return }
+            print("🛑 GeminiLiveClient.cancelCurrentReply: Disconnecting to cancel reply.")
+            self.disconnect()
+            // Small delay to ensure disconnection propagates.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                // Reconnect with the same API key and config.
+                // Access stored apiKey via UserDefaults or other means.
+                if let apiKey = UserDefaults.standard.string(forKey: "apiKey"), !apiKey.isEmpty {
+                    print("🔄 GeminiLiveClient.cancelCurrentReply: Reconnecting after cancel.")
+                    self.connect(apiKey: apiKey)
+                } else {
+                    print("❌ GeminiLiveClient.cancelCurrentReply: No API key found on reconnect attempt.")
+                }
+            }
+        }
+    }
+
+    // Private AssociatedKeys struct for objc associated objects.
+    private struct AssociatedKeys {
+        static var playbackStarted = "geminiPlaybackStartedKey"
+        static var playbackFinished = "geminiPlaybackFinishedKey"
+    }
+}
+
+// #Preview is unchanged
 #Preview {
     LiveView()
 }
+

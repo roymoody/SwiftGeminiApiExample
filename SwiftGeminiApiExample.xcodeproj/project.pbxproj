@@ -6,11 +6,16 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		4A958A732F1ED9270097A440 /* IOSAudioRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A958A722F1ED9270097A440 /* IOSAudioRecorder.swift */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		44C0F04D2ED44BD90090ED63 /* SwiftGeminiApiExample.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwiftGeminiApiExample.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		44C0F0682ED44CD00090ED63 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.1.sdk/System/Library/Frameworks/AVFoundation.framework; sourceTree = DEVELOPER_DIR; };
 		44C0F06A2ED44CD60090ED63 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.1.sdk/System/Library/Frameworks/AudioToolbox.framework; sourceTree = DEVELOPER_DIR; };
 		44C0F06C2ED44CDB0090ED63 /* AVFAudio.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFAudio.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.1.sdk/System/Library/Frameworks/AVFAudio.framework; sourceTree = DEVELOPER_DIR; };
+		4A958A722F1ED9270097A440 /* IOSAudioRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSAudioRecorder.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -51,6 +56,7 @@
 				44C0F04F2ED44BD90090ED63 /* SwiftGeminiApiExample */,
 				44C0F0672ED44CD00090ED63 /* Frameworks */,
 				44C0F04E2ED44BD90090ED63 /* Products */,
+				4A958A722F1ED9270097A440 /* IOSAudioRecorder.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -148,6 +154,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4A958A732F1ED9270097A440 /* IOSAudioRecorder.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
