@@ -20,6 +20,7 @@ public enum Language: String, CaseIterable {
     // English (US)
     case ENGLISH_US = "en-US"
 
+
     // French (France)
     case FRENCH_FRANCE = "fr-FR"
 

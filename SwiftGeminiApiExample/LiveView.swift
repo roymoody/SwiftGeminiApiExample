@@ -24,7 +24,10 @@ struct LiveView: View {
     @State var setupComplete = false
     @StateObject private var recorder = IOSAudioRecorder()
     @State private var client: GeminiLiveClient?
-    
+
+    // TEMP: Voice cycling helper (safe to remove)
+//    private let voiceCycler = VoiceCycler()
+
     func onSetupComplete(flag:Bool) {
         print("onSetupComplete called with \(flag)")
         DispatchQueue.main.async {
@@ -35,6 +38,7 @@ struct LiveView: View {
             }
         }
     }
+    
     
     var body: some View {
         VStack(spacing: 16) {
@@ -85,6 +89,39 @@ struct LiveView: View {
                         }
                         .disabled(recorder.isRecording) // avoid ending turn mid-speech
                     }
+
+
+                    // ==============================
+                    // TEMP VOICE CYCLER (comment out)
+                    // ==============================
+                    
+//                    Button("Run Voice Cycler") {
+//                        guard let apiKey else { return }
+//
+//                        Task {
+//                            await voiceCycler.cycleAllVoices(
+//                                apiKey: apiKey,
+//                                defaultVoice: .KORE,
+//                                makeClient: { voice in
+//                                    GeminiLiveClient(
+//                                        model: "gemini-2.5-flash-native-audio-preview-12-2025",
+//                                        systemPrompt: "You are a helpful assistant.",
+//                                        host: "generativelanguage.googleapis.com",
+//                                        version: "v1beta",
+//                                        voice: voice,
+//                                        onSetupComplete: self.onSetupComplete,
+//                                        verbose: false,
+//                                        input_audio_transcription: false,
+//                                        output_audio_transcription: false
+//                                    )
+//                                },
+//                                onStatus: { status in
+//                                    print("[VoiceCycler] \(status)")
+//                                }
+//                            )
+//                        }
+//                    }
+                    
 
                     Button {
                         if recorder.isRecording {

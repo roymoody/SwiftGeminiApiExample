@@ -75,7 +75,7 @@ public final class GeminiLiveClient: NSObject, URLSessionWebSocketDelegate {
         host: String = "generativelanguage.googleapis.com",
         version: String = "v1alpha", // v1beta
         language: Language = .ENGLISH_US,
-        voice: Voice = .KORE,
+        voice: Voice = .AUTONOE,
         enableGoogleSearch: Bool = true,
         onSetupComplete: ((Bool) -> Void)? = nil,
         verbose: Bool = false,
